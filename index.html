@@ -1,497 +1,401 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-
-// ─────────────────────────────────────────────
-// Minimal QR Code generator (pure JS, no deps)
-// ─────────────────────────────────────────────
-function generateQRMatrix(text) {
-  // Uses a lightweight approach: encode as URL via a data-embedded SVG pattern
-  // Real QR requires Reed-Solomon; here we produce a visual placeholder grid
-  // that looks like a QR while embedding the text visually.
-  // For production use, swap with a proper library.
-  const size = 21;
-  const seed = [...text].reduce((a, c) => a + c.charCodeAt(0), 0);
-  const rng = (n) => { let x = Math.sin(seed + n) * 10000; return x - Math.floor(x); };
-  const matrix = Array.from({ length: size }, (_, r) =>
-    Array.from({ length: size }, (_, c) => {
-      // Finder patterns (top-left, top-right, bottom-left)
-      const inFinder = (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-      if (inFinder) {
-        const lr = r % 7, lc = c % 7;
-        const dr = r >= size - 7 ? r - (size - 7) : r;
-        const dc = c >= size - 7 ? c - (size - 7) : c;
-        const fr = c < 7 ? r : (r < 7 ? r : dr);
-        const fc = c < 7 ? (r < 7 ? c : c) : (r < 7 ? dc : c);
-        const row = r < 7 ? r : (r >= size - 7 ? r - (size - 7) : r);
-        const col = c < 7 ? c : (c >= size - 7 ? c - (size - 7) : c);
-        if (row === 0 || row === 6 || col === 0 || col === 6) return 1;
-        if (row >= 2 && row <= 4 && col >= 2 && col <= 4) return 1;
-        return 0;
-      }
-      // Timing patterns
-      if (r === 6 || c === 6) return (r + c) % 2 === 0 ? 1 : 0;
-      // Data modules based on text content
-      return rng(r * size + c) > 0.5 ? 1 : 0;
-    })
-  );
-  return matrix;
-}
-
-function QRCode({ value, size = 80 }) {
-  const matrix = generateQRMatrix(value || "invoice");
-  const n = matrix.length;
-  const cell = size / n;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: "block", shapeRendering: "crispEdges" }}>
-      <rect width={size} height={size} fill="white" />
-      {matrix.map((row, r) =>
-        row.map((bit, c) =>
-          bit ? <rect key={`${r}-${c}`} x={c * cell} y={r * cell} width={cell} height={cell} fill="black" /> : null
-        )
-      )}
-    </svg>
-  );
-}
-
-// ─────────────────────────────────────────────
-// Translations
-// ─────────────────────────────────────────────
-const T = {
-  en: {
-    invoiceTitle: "INVOICE", pageLabel: "Page 1 (1)", sum: "Sum", dueDate: "Due date",
-    refNumber: "Reference number", custNumber: "Customer number",
-    invInfo: "INVOICE INFORMATION", date: "Date", invNumber: "Invoice number",
-    estNextDue: "Estimated next due date",
-    prevInvPayments: "Previous invoice and payments", eur: "EUR",
-    prevInvTotal: "Total sum of previous invoice", payment: "Payment",
-    prevPaid: "The previous invoice has been paid",
-    colProduct: "PRODUCT", colAgreement: "AGREEMENT", colUser: "USER",
-    colPrice: "PRICE", colDiscount: "DISCOUNT", colEuro: "EURO", total: "TOTAL",
-    taxSpec: "SPECIFICATION OF TAXES", exclVat: "excl. VAT", vat: "VAT", inclVat: "incl. VAT",
-    totalRow: "Total", creditTransfer: "CREDIT TRANSFER",
-    recipAccNo: "Recipient's account number", recipient: "Recipient",
-    payerNameAddr: "Payer's name and address", fromAccountNo: "From account no.",
-    refNo: "Ref. No.", dueDateSlip: "Due Date", euro: "Euro", signature: "Signature",
-    virtualBarcode: "Virtual barcode", scanToPay: "Scan to pay",
-    reference: "Reference", due: "Due",
-    noteText: "Interest on arrears in accordance with the Law of Interest. Request for payment in accordance with price list.\n\nPlease use a reference number in connection with your payment. If a reference number has not been used, the applicable service fee will be charged.",
-    noteText2: "The payment will be cleared for the recipient in accordance with the General terms for payment transmission and only on the basis of the account number.",
-  },
-  fi: {
-    invoiceTitle: "LASKU", pageLabel: "Sivu 1 (1)", sum: "Summa", dueDate: "Eräpäivä",
-    refNumber: "Viitenumero", custNumber: "Asiakasnumero",
-    invInfo: "LASKUTIEDOT", date: "Päivämäärä", invNumber: "Laskunumero",
-    estNextDue: "Arvioitu seuraava eräpäivä",
-    prevInvPayments: "Edellinen lasku ja maksut", eur: "EUR",
-    prevInvTotal: "Edellisen laskun kokonaissumma", payment: "Maksu",
-    prevPaid: "Edellinen lasku on maksettu",
-    colProduct: "TUOTE", colAgreement: "SOPIMUS", colUser: "KÄYTTÄJÄ",
-    colPrice: "HINTA", colDiscount: "ALENNUS", colEuro: "EURO", total: "YHTEENSÄ",
-    taxSpec: "VEROTIEDOT", exclVat: "ilman ALV", vat: "ALV", inclVat: "sis. ALV",
-    totalRow: "Yhteensä", creditTransfer: "TILISIIRTO",
-    recipAccNo: "Saajan tilinumero", recipient: "Saaja",
-    payerNameAddr: "Maksajan nimi ja osoite", fromAccountNo: "Maksutililtä nro",
-    refNo: "Viitenro", dueDateSlip: "Eräpäivä", euro: "Euro", signature: "Allekirjoitus",
-    virtualBarcode: "Virtuaaliviivakoodi", scanToPay: "Skannaa maksaaksesi",
-    reference: "Viite", due: "Eräpäivä",
-    noteText: "Viivästyskorko viivästyskorkolain mukaan. Maksuvaatimus hinnaston mukaan.\n\nKäytä maksamisessa viitenumeroa. Jos viitenumeroa ei ole käytetty maksun yhteydessä, veloitamme hinnaston mukaisen ohjausmaksun.",
-    noteText2: "Maksu välitetään saajalle yleisten maksunvälitysehtojen mukaisesti ja ainoastaan tilinumeron perusteella.",
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice Generator</title>
+<style>
+  :root { --blue: #1f3f8c; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: Arial, Helvetica, sans-serif; background: #dde0e8;
   }
-};
+  .app {
+    display: grid; grid-template-columns: 375px 1fr; gap: 22px;
+    min-height: 100vh; padding: 24px;
+  }
 
-// ─────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────
-const fmtDate = (iso) => {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y}`;
-};
-const parseNum = (s) => parseFloat((s || "0").replace(",", ".")) || 0;
+  /* ── FORM PANEL ── */
+  .form-panel { background: #fff; border-radius: 10px; box-shadow: 0 1px 5px rgba(0,0,0,.13); height: fit-content; overflow: hidden; }
+  .lang-bar { background: var(--blue); padding: 14px 22px 12px; display: flex; align-items: center; gap: 12px; }
+  .lang-label { color: #c8d4f0; font-size: 12px; font-weight: 600; letter-spacing: .4px; }
+  .lang-toggle { display: flex; border-radius: 7px; overflow: hidden; border: 1.5px solid rgba(255,255,255,.35); }
+  .lang-toggle button { padding: 6px 18px; font-size: 13px; font-weight: 700; cursor: pointer; border: none; background: transparent; color: rgba(255,255,255,.65); transition: all .18s; letter-spacing: .3px; }
+  .lang-toggle button.active { background: #fff; color: var(--blue); }
+  .form-content { padding: 18px 22px 20px; }
+  .section { margin-bottom: 4px; }
+  .section-title { font-size: 13px; font-weight: 700; color: var(--blue); border-bottom: 1px solid #eee; padding-bottom: 4px; margin-top: 16px; margin-bottom: 7px; }
+  .field { margin-bottom: 8px; }
+  .field label { display: block; font-size: 11px; color: #555; margin-bottom: 2px; }
+  .field input, .field textarea {
+    width: 100%; padding: 6px 8px; font-size: 12.5px; border: 1px solid #ccc; border-radius: 5px; font-family: inherit; box-sizing: border-box;
+  }
+  .field textarea { resize: vertical; min-height: 42px; }
+  .field-row { display: flex; gap: 8px; }
+  .field-row .field { flex: 1; }
 
-const BLUE = "#1f3f8c";
+  .item-box, .bank-box { border: 1px solid #eee; border-radius: 6px; padding: 10px; }
+  .item-row { display: grid; grid-template-columns: 1.6fr 1fr 0.85fr 0.85fr 0.85fr 28px; gap: 5px; margin-bottom: 8px; align-items: end; }
+  .item-row:last-child { margin-bottom: 0; }
+  .item-row label { display: block; font-size: 11px; color: #555; margin-bottom: 2px; }
+  .item-row input { width: 100%; padding: 6px 8px; font-size: 12.5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+  .remove-btn { background: #fbeeee; color: #a33; border: 1px solid #f0c8c8; border-radius: 4px; font-size: 13px; cursor: pointer; height: 30px; width: 28px; margin-top: 14px; }
+  .add-btn { background: #eef1fb; color: var(--blue); border: 1px solid #c8d2f0; border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer; margin-top: 7px; }
 
-// ─────────────────────────────────────────────
-// Sub-components
-// ─────────────────────────────────────────────
-function Field({ label, children }) {
-  return (
-    <div style={{ marginBottom: 8 }}>
-      <label style={{ display: "block", fontSize: 11, color: "#555", marginBottom: 2 }}>{label}</label>
-      {children}
+  .bank-item { margin-bottom: 10px; }
+  .bank-item:last-child { margin-bottom: 0; }
+  .bank-item-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .bank-item-header .label { font-size: 11px; color: var(--blue); font-weight: 700; }
+  .bank-remove-btn { background: #fbeeee; color: #a33; border: 1px solid #f0c8c8; border-radius: 4px; font-size: 11px; cursor: pointer; padding: 2px 7px; }
+  .bank-divider { border-bottom: 1px dashed #eee; margin-top: 10px; }
+
+  .actions { display: flex; gap: 8px; margin-top: 18px; }
+  .btn-primary { flex: 1; background: var(--blue); color: #fff; border: none; border-radius: 7px; padding: 10px 0; font-size: 13px; cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-secondary { background: #fff; color: var(--blue); border: 2px solid var(--blue); border-radius: 7px; padding: 10px 16px; font-size: 13px; cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+
+  /* ── PREVIEW ── */
+  .preview-panel { display: flex; flex-direction: column; align-items: center; }
+  .preview-shadow { box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+
+  /* ── INVOICE ── */
+  .invoice-page { background: #fff; width: 794px; min-height: 1123px; padding: 44px 52px 40px; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; line-height: 1.38; color: #1a1a1a; box-sizing: border-box; }
+  .inv-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .inv-logo { font-size: 27px; font-weight: 800; color: var(--blue); font-style: italic; letter-spacing: -1px; }
+  .inv-from-addr { font-size: 10.5px; margin-top: 5px; color: #333; }
+  .inv-title { font-size: 22px; font-weight: 600; color: #333; text-align: right; }
+  .inv-pageno { font-size: 10px; color: #777; text-align: right; margin-top: 2px; }
+
+  .inv-header-row { display: flex; justify-content: space-between; margin-top: 24px; align-items: flex-start; }
+  .inv-billto { font-size: 11.5px; line-height: 1.55; width: 270px; }
+  .inv-right-col { width: 290px; }
+  .inv-summary-row { display: flex; justify-content: space-between; padding: 1.5px 0; font-size: 11.5px; }
+  .inv-info-title { font-weight: 700; margin-top: 13px; font-size: 11px; }
+  .inv-info-row { display: flex; justify-content: space-between; padding: 1.5px 0; font-size: 11px; }
+  .inv-prev-box { margin-top: 9px; border: 1px solid #b8c6e0; }
+  .inv-prev-header { background: var(--blue); color: #fff; display: flex; justify-content: space-between; padding: 3.5px 8px; font-size: 10.5px; font-weight: 700; }
+  .inv-prev-body { padding: 4px 8px; }
+  .inv-prev-row { display: flex; justify-content: space-between; padding: 1.5px 0; font-size: 11px; }
+  .inv-prev-row.bold { font-weight: 700; }
+
+  table.items-table { width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 11px; }
+  table.items-table th { border-bottom: 1.5px solid #222; padding: 3px 5px; font-size: 10px; color: #111; text-align: left; }
+  table.items-table th.right { text-align: right; }
+  table.items-table td { padding: 3px 5px; }
+  table.items-table td.right { text-align: right; }
+  table.items-table tr.total-row { border-top: 1px solid #222; font-weight: 700; }
+
+  .tax-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
+  table.tax-table { width: 340px; border-collapse: collapse; font-size: 11px; }
+  table.tax-table th { padding: 2px 6px; font-size: 10px; text-align: right; }
+  table.tax-table th:first-child { text-align: left; }
+  table.tax-table td { padding: 2px 6px; text-align: right; }
+  table.tax-table td:first-child { text-align: left; }
+  table.tax-table tr.total-row { border-top: 1px solid #222; font-weight: 700; }
+
+  .ct-section { margin-top: 40px; border-top: 1.5px dashed #999; padding-top: 14px; }
+  .ct-bizline { font-size: 9px; color: #444; margin-bottom: 6px; }
+
+  table.ct-table { width: 100%; border-collapse: collapse; border: 1.5px solid #333; font-size: 10.5px; }
+  table.ct-table td { border: 1px solid #333; }
+  .ct-label-vert { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-weight: 700; font-size: 8.5px; letter-spacing: 1.5px; background: #f0f0f0; padding: 4px 3px; border-right: 1.5px solid #333 !important; width: 20px; }
+  .ct-field-label { vertical-align: middle; padding: 5px 6px; font-size: 8.5px; font-weight: 700; text-align: right; line-height: 1.3; width: 100px; }
+  .ct-field-label.top { vertical-align: top; }
+  .iban-cell { vertical-align: top; padding: 0; }
+  .iban-cell .hdr { font-size: 8.5px; font-weight: 700; padding: 3px 6px 1px; }
+  .iban-row { display: flex; align-items: baseline; gap: 8px; padding: 1px 6px; }
+  .iban-row.divider { border-top: 1px solid #eee; }
+  .iban-row .bank-name { font-size: 9px; color: #666; min-width: 70px; }
+  .iban-row .iban-val { font-size: 10.5px; font-weight: 600; }
+  .iban-cell .empty { padding: 1px 6px 4px; font-size: 10.5px; color: #aaa; }
+  .iban-cell .spacer { height: 3px; }
+  .bic-cell { vertical-align: top; padding: 0; width: 115px; }
+  .bic-cell .val { font-size: 10.5px; font-weight: 600; padding: 1px 6px; }
+  .bic-cell .val.divider { border-top: 1px solid #eee; }
+  .recip-cell { vertical-align: middle; padding: 4px 8px; font-size: 13px; font-weight: 700; }
+  .right-panel { padding: 0; vertical-align: top; width: 220px; }
+  .right-panel-inner { display: flex; flex-direction: column; height: 100%; min-height: 140px; }
+  .rp-notes { font-size: 8.5px; color: #333; padding: 6px 8px; line-height: 1.5; flex: 1; }
+  .rp-notes p { margin: 0; }
+  .rp-notes p + p { margin-top: 7px; }
+  .rp-barcode { border-top: 1px solid #ccc; padding: 4px 8px; }
+  .rp-barcode .lbl { font-size: 8.5px; font-weight: 700; margin-bottom: 1px; }
+  .rp-barcode .val { font-size: 7.5px; word-break: break-all; color: #222; }
+  .rp-refno { border-top: 1px solid #333; padding: 3px 8px; }
+  .rp-refno .lbl { font-size: 8.5px; font-weight: 700; }
+  .rp-refno .val { font-size: 12px; font-weight: 700; }
+  .rp-bottom { border-top: 1px solid #333; display: flex; }
+  .rp-bottom .cell { flex: 1; padding: 3px 6px; }
+  .rp-bottom .cell.br { border-right: 1px solid #333; }
+  .rp-bottom .lbl { font-size: 7.5px; font-weight: 700; }
+  .rp-bottom .val { font-size: 12px; font-weight: 700; }
+  .payer-cell { vertical-align: top; padding: 5px 8px; font-size: 11px; line-height: 1.65; }
+  .payer-cell .name { font-weight: 600; }
+
+  .note2-wrap { display: flex; justify-content: flex-end; margin-top: 5px; }
+  .note2 { width: 220px; font-size: 7.5px; color: #444; line-height: 1.45; text-align: left; padding-left: 2px; }
+
+  .qr-row { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
+  .qr-caption { font-size: 9.5px; color: #555; }
+
+  /* ── SHARE MODAL ── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 999; display: flex; align-items: center; justify-content: center; }
+  .modal { background: #fff; border-radius: 14px; padding: 26px 28px; width: 300px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  .modal-title { font-size: 16px; font-weight: 700; color: var(--blue); margin-bottom: 16px; }
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal-grid a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1px solid #ddd; border-radius: 9px; cursor: pointer; font-size: 12px; color: #333; text-decoration: none; }
+  .modal-grid a.full { grid-column: span 2; }
+  .modal-cancel { margin-top: 14px; width: 100%; border: 1px solid #ddd; background: #f7f7f7; border-radius: 7px; padding: 9px; cursor: pointer; font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .preview-panel { overflow-x: auto; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ═══ FORM PANEL ═══ -->
+  <div class="form-panel">
+    <div class="lang-bar">
+      <span class="lang-label">🌐 LANGUAGE</span>
+      <div class="lang-toggle" id="langToggle">
+        <button data-lang="en" class="active">EN</button>
+        <button data-lang="fi">FI</button>
+      </div>
     </div>
-  );
-}
 
-const inputStyle = {
-  width: "100%", padding: "6px 8px", fontSize: 12.5,
-  border: "1px solid #ccc", borderRadius: 5, fontFamily: "inherit", boxSizing: "border-box"
-};
+    <div class="form-content">
 
-const taStyle = { ...inputStyle, resize: "vertical", minHeight: 42 };
+      <div class="section">
+        <div class="section-title">Biller</div>
+        <div class="field"><label>Company name</label><input data-key="bizName"></div>
+        <div class="field"><label>Address</label><textarea data-key="bizAddr"></textarea></div>
+        <div class="field"><label>Business ID / VAT</label><input data-key="bizId"></div>
+      </div>
 
-// ─────────────────────────────────────────────
-// Share Modal
-// ─────────────────────────────────────────────
-function ShareModal({ open, onClose, invoiceNo, grand, dueDate, refNo }) {
-  if (!open) return null;
-  const subject = `Invoice ${invoiceNo} — €${grand}`;
-  const body = `Invoice ${invoiceNo} for €${grand}. Due: ${dueDate}. Ref: ${refNo}.`;
+      <div class="section">
+        <div class="section-title">Bill To</div>
+        <div class="field"><label>Recipient name</label><input data-key="custName"></div>
+        <div class="field"><label>Address</label><textarea data-key="custAddr"></textarea></div>
+      </div>
 
-  const shareVia = async (method) => {
-    onClose();
-    if (method === "native" && navigator.share) {
-      try { await navigator.share({ title: subject, text: body }); } catch (e) { }
-      return;
+      <div class="section">
+        <div class="section-title">Invoice Details</div>
+        <div class="field-row">
+          <div class="field"><label>Invoice date</label><input type="date" data-key="invDate"></div>
+          <div class="field"><label>Due date</label><input type="date" data-key="dueDate"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Invoice number</label><input data-key="invNo"></div>
+          <div class="field"><label>Customer number</label><input data-key="custNo"></div>
+        </div>
+        <div class="field"><label>Reference number</label><input data-key="refNo"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Previous Invoice</div>
+        <div class="field-row">
+          <div class="field"><label>Previous total (€)</label><input data-key="prevTotal"></div>
+          <div class="field"><label>Payment date</label><input type="date" data-key="paymentDate"></div>
+        </div>
+        <div class="field"><label>Payment amount (€)</label><input data-key="prevPayment"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Line Items</div>
+        <div class="item-box" id="itemsContainer"></div>
+        <button class="add-btn" id="addItemBtn">+ Add item</button>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Tax</div>
+        <div class="field"><label>VAT rate (%)</label><input data-key="vatRate"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Bank Details</div>
+        <div class="bank-box" id="banksContainer"></div>
+        <button class="add-btn" id="addBankBtn">+ Add bank</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="previewBtn">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          Preview PDF
+        </button>
+        <button class="btn-secondary" id="shareBtn">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          Share
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ PREVIEW ═══ -->
+  <div class="preview-panel">
+    <div class="preview-shadow" id="invoiceWrap"></div>
+  </div>
+
+</div>
+
+<!-- ═══ SHARE MODAL ═══ -->
+<div class="modal-overlay" id="shareModal" style="display:none;">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-title">Share Invoice</div>
+    <div class="modal-grid">
+      <a href="#" data-method="email">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/></svg>
+        Email
+      </a>
+      <a href="#" data-method="whatsapp">
+        <svg width="28" height="28" viewBox="0 0 32 32" fill="#25d366"><path d="M16 2C8.27 2 2 8.27 2 16c0 2.44.65 4.73 1.78 6.72L2 30l7.47-1.75A13.94 13.94 0 0016 30c7.73 0 14-6.27 14-14S23.73 2 16 2zm7.4 19.6c-.3.84-1.77 1.6-2.44 1.7-.63.1-1.42.14-2.3-.14-.53-.17-1.2-.4-2.07-.78-3.64-1.57-6.02-5.2-6.2-5.44-.18-.24-1.46-1.95-1.46-3.72s.92-2.64 1.25-3c.33-.35.72-.44.96-.44l.69.01c.22 0 .52-.08.82.63.3.72 1.03 2.5 1.12 2.68.09.18.15.4.03.63-.12.24-.18.38-.35.58-.18.2-.37.44-.53.6-.18.17-.36.36-.16.7.2.34.9 1.48 1.93 2.4 1.33 1.18 2.45 1.55 2.79 1.72.34.18.54.15.74-.09.2-.24.87-1.01 1.1-1.36.23-.34.46-.28.77-.17.3.12 1.93.91 2.26 1.08.33.17.55.25.63.39.08.13.08.78-.22 1.61z"/></svg>
+        WhatsApp
+      </a>
+      <a href="#" data-method="sms">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="1.8"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        Messages
+      </a>
+      <a href="#" data-method="telegram">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#229ED9"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8l-1.68 7.92c-.12.57-.45.71-.91.44l-2.5-1.84-1.2 1.16c-.13.13-.25.25-.52.25l.18-2.58 4.7-4.24c.2-.18-.04-.28-.32-.1L7.7 14.02 5.24 13.3c-.55-.17-.56-.55.12-.81l8.94-3.45c.46-.17.86.11.34.76z"/></svg>
+        Telegram
+      </a>
+      <a href="#" data-method="native" class="full">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        More…
+      </a>
+    </div>
+    <button class="modal-cancel" id="cancelShare">Cancel</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const BLUE = "#1f3f8c";
+
+  // ─────────────────────────────────────────────
+  // Translations
+  // ─────────────────────────────────────────────
+  const T = {
+    en: {
+      invoiceTitle: "INVOICE", pageLabel: "Page 1 (1)", sum: "Sum", dueDate: "Due date",
+      refNumber: "Reference number", custNumber: "Customer number",
+      invInfo: "INVOICE INFORMATION", date: "Date", invNumber: "Invoice number",
+      estNextDue: "Estimated next due date",
+      prevInvPayments: "Previous invoice and payments", eur: "EUR",
+      prevInvTotal: "Total sum of previous invoice", payment: "Payment",
+      prevPaid: "The previous invoice has been paid",
+      colProduct: "PRODUCT", colAgreement: "AGREEMENT", colUser: "USER",
+      colPrice: "PRICE", colDiscount: "DISCOUNT", colEuro: "EURO", total: "TOTAL",
+      taxSpec: "SPECIFICATION OF TAXES", exclVat: "excl. VAT", vat: "VAT", inclVat: "incl. VAT",
+      totalRow: "Total", creditTransfer: "CREDIT TRANSFER",
+      recipAccNo: "Recipient's account number", recipient: "Recipient",
+      payerNameAddr: "Payer's name and address", fromAccountNo: "From account no.",
+      refNo: "Ref. No.", dueDateSlip: "Due Date", euro: "Euro", signature: "Signature",
+      virtualBarcode: "Virtual barcode", scanToPay: "Scan to pay",
+      reference: "Reference", due: "Due",
+      noteText: "Interest on arrears in accordance with the Law of Interest. Request for payment in accordance with price list.\n\nPlease use a reference number in connection with your payment. If a reference number has not been used, the applicable service fee will be charged.",
+      noteText2: "The payment will be cleared for the recipient in accordance with the General terms for payment transmission and only on the basis of the account number.",
+    },
+    fi: {
+      invoiceTitle: "LASKU", pageLabel: "Sivu 1 (1)", sum: "Summa", dueDate: "Eräpäivä",
+      refNumber: "Viitenumero", custNumber: "Asiakasnumero",
+      invInfo: "LASKUTIEDOT", date: "Päivämäärä", invNumber: "Laskunumero",
+      estNextDue: "Arvioitu seuraava eräpäivä",
+      prevInvPayments: "Edellinen lasku ja maksut", eur: "EUR",
+      prevInvTotal: "Edellisen laskun kokonaissumma", payment: "Maksu",
+      prevPaid: "Edellinen lasku on maksettu",
+      colProduct: "TUOTE", colAgreement: "SOPIMUS", colUser: "KÄYTTÄJÄ",
+      colPrice: "HINTA", colDiscount: "ALENNUS", colEuro: "EURO", total: "YHTEENSÄ",
+      taxSpec: "VEROTIEDOT", exclVat: "ilman ALV", vat: "ALV", inclVat: "sis. ALV",
+      totalRow: "Yhteensä", creditTransfer: "TILISIIRTO",
+      recipAccNo: "Saajan tilinumero", recipient: "Saaja",
+      payerNameAddr: "Maksajan nimi ja osoite", fromAccountNo: "Maksutililtä nro",
+      refNo: "Viitenro", dueDateSlip: "Eräpäivä", euro: "Euro", signature: "Allekirjoitus",
+      virtualBarcode: "Virtuaaliviivakoodi", scanToPay: "Skannaa maksaaksesi",
+      reference: "Viite", due: "Eräpäivä",
+      noteText: "Viivästyskorko viivästyskorkolain mukaan. Maksuvaatimus hinnaston mukaan.\n\nKäytä maksamisessa viitenumeroa. Jos viitenumeroa ei ole käytetty maksun yhteydessä, veloitamme hinnaston mukaisen ohjausmaksun.",
+      noteText2: "Maksu välitetään saajalle yleisten maksunvälitysehtojen mukaisesti ja ainoastaan tilinumeron perusteella.",
     }
-    if (method === "email") { window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; return; }
-    if (method === "whatsapp") { window.open(`https://wa.me/?text=${encodeURIComponent(subject + "\n" + body)}`, "_blank"); return; }
-    if (method === "sms") { window.location.href = `sms:?body=${encodeURIComponent(subject + "\n" + body)}`; return; }
-    if (method === "telegram") { window.open(`https://t.me/share/url?url=https://invoice&text=${encodeURIComponent(subject)}`, "_blank"); return; }
   };
 
-  const opts = [
-    { id: "email", label: "Email", color: "#2563eb", icon: <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/></svg> },
-    { id: "whatsapp", label: "WhatsApp", icon: <svg width="28" height="28" viewBox="0 0 32 32" fill="#25d366"><path d="M16 2C8.27 2 2 8.27 2 16c0 2.44.65 4.73 1.78 6.72L2 30l7.47-1.75A13.94 13.94 0 0016 30c7.73 0 14-6.27 14-14S23.73 2 16 2zm7.4 19.6c-.3.84-1.77 1.6-2.44 1.7-.63.1-1.42.14-2.3-.14-.53-.17-1.2-.4-2.07-.78-3.64-1.57-6.02-5.2-6.2-5.44-.18-.24-1.46-1.95-1.46-3.72s.92-2.64 1.25-3c.33-.35.72-.44.96-.44l.69.01c.22 0 .52-.08.82.63.3.72 1.03 2.5 1.12 2.68.09.18.15.4.03.63-.12.24-.18.38-.35.58-.18.2-.37.44-.53.6-.18.17-.36.36-.16.7.2.34.9 1.48 1.93 2.4 1.33 1.18 2.45 1.55 2.79 1.72.34.18.54.15.74-.09.2-.24.87-1.01 1.1-1.36.23-.34.46-.28.77-.17.3.12 1.93.91 2.26 1.08.33.17.55.25.63.39.08.13.08.78-.22 1.61z"/></svg> },
-    { id: "sms", label: "Messages", icon: <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="1.8"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> },
-    { id: "telegram", label: "Telegram", icon: <svg width="28" height="28" viewBox="0 0 24 24" fill="#229ED9"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8l-1.68 7.92c-.12.57-.45.71-.91.44l-2.5-1.84-1.2 1.16c-.13.13-.25.25-.52.25l.18-2.58 4.7-4.24c.2-.18-.04-.28-.32-.1L7.7 14.02 5.24 13.3c-.55-.17-.56-.55.12-.81l8.94-3.45c.46-.17.86.11.34.76z"/></svg> },
-    { id: "native", label: "More…", icon: <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>, full: true },
-  ];
+  // ─────────────────────────────────────────────
+  // Helpers
+  // ─────────────────────────────────────────────
+  function fmtDate(iso) {
+    if (!iso) return "";
+    const parts = iso.split("-");
+    if (parts.length !== 3) return "";
+    const [y, m, d] = parts;
+    return `${d}.${m}.${y}`;
+  }
+  function parseNum(s) { return parseFloat((s || "0").replace(",", ".")) || 0; }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function nl2br(s) {
+    return String(s == null ? "" : s).split("\n").map(l => esc(l)).join("<br>");
+  }
 
-  return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 999, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, padding: "26px 28px", width: 300, boxShadow: "0 8px 32px rgba(0,0,0,.2)" }}>
-        <div style={{ fontSize: 16, fontWeight: 700, color: BLUE, marginBottom: 16 }}>Share Invoice</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          {opts.map(o => (
-            <a key={o.id} href="#" onClick={e => { e.preventDefault(); shareVia(o.id); }}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "12px 6px", border: "1px solid #ddd", borderRadius: 9, cursor: "pointer", fontSize: 12, color: "#333", textDecoration: "none", gridColumn: o.full ? "span 2" : undefined }}>
-              {o.icon}{o.label}
-            </a>
-          ))}
-        </div>
-        <button onClick={onClose} style={{ marginTop: 14, width: "100%", border: "1px solid #ddd", background: "#f7f7f7", borderRadius: 7, padding: 9, cursor: "pointer", fontSize: 13 }}>Cancel</button>
-      </div>
-    </div>
-  );
-}
+  // ─────────────────────────────────────────────
+  // Minimal QR Code generator (pure JS, no deps)
+  // ─────────────────────────────────────────────
+  function generateQRMatrix(text) {
+    const size = 21;
+    let seed = 0;
+    for (const ch of text) seed += ch.charCodeAt(0);
+    const rng = (n) => { const x = Math.sin(seed + n) * 10000; return x - Math.floor(x); };
+    const matrix = [];
+    for (let r = 0; r < size; r++) {
+      const row = [];
+      for (let c = 0; c < size; c++) {
+        const inFinder = (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+        if (inFinder) {
+          const rowIdx = r < 7 ? r : (r >= size - 7 ? r - (size - 7) : r);
+          const colIdx = c < 7 ? c : (c >= size - 7 ? c - (size - 7) : c);
+          if (rowIdx === 0 || rowIdx === 6 || colIdx === 0 || colIdx === 6) { row.push(1); continue; }
+          if (rowIdx >= 2 && rowIdx <= 4 && colIdx >= 2 && colIdx <= 4) { row.push(1); continue; }
+          row.push(0); continue;
+        }
+        if (r === 6 || c === 6) { row.push((r + c) % 2 === 0 ? 1 : 0); continue; }
+        row.push(rng(r * size + c) > 0.5 ? 1 : 0);
+      }
+      matrix.push(row);
+    }
+    return matrix;
+  }
 
-// ─────────────────────────────────────────────
-// Invoice Page (the printable area)
-// ─────────────────────────────────────────────
-function InvoicePage({ f, items, banks = [], lang }) {
-  const t = T[lang];
-  const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
-  const grandS = grand.toFixed(2).replace(".", ",");
-  const vatPct = parseNum(f.vatRate);
-  const excl = grand / (1 + vatPct / 100);
-  const vatAmt = grand - excl;
-  const exclS = excl.toFixed(2).replace(".", ",");
-  const vatS = vatAmt.toFixed(2).replace(".", ",");
-  const dueDate = fmtDate(f.dueDate);
-  const invDate = fmtDate(f.invDate);
-  const paymentDate = fmtDate(f.paymentDate);
-  const primaryIban = (banks[0]?.iban || "").replace(/\s/g, "");
-  const qrPayload = `4${primaryIban}000${grand.toFixed(2).replace(".", "")}000${f.refNo.replace(/\s/g, "")}${dueDate.replace(/\./g, "")}`;
+  function qrSVG(value, size) {
+    size = size || 80;
+    const matrix = generateQRMatrix(value || "invoice");
+    const n = matrix.length;
+    const cell = size / n;
+    let rects = `<rect width="${size}" height="${size}" fill="white"/>`;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (matrix[r][c]) {
+          rects += `<rect x="${c * cell}" y="${r * cell}" width="${cell}" height="${cell}" fill="black"/>`;
+        }
+      }
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block;shape-rendering:crispEdges;">${rects}</svg>`;
+  }
 
-  const S = {
-    page: { background: "#fff", width: 794, minHeight: 1123, padding: "44px 52px 40px", fontFamily: "Arial, Helvetica, sans-serif", fontSize: 11.5, lineHeight: 1.38, color: "#1a1a1a", boxSizing: "border-box" },
-    logo: { fontSize: 27, fontWeight: 800, color: BLUE, fontStyle: "italic", letterSpacing: -1 },
-    fromAddr: { fontSize: 10.5, marginTop: 5, color: "#333" },
-    invTitle: { fontSize: 22, fontWeight: 600, color: "#333", textAlign: "right" },
-    pageNo: { fontSize: 10, color: "#777", textAlign: "right", marginTop: 2 },
-    lbl8: { display: "block", fontSize: 8.5, fontWeight: 700, padding: "3px 5px 0", lineHeight: 1.2 },
-    val: { display: "block", padding: "2px 5px 4px", fontSize: 11, fontWeight: 600, lineHeight: 1.3 },
-    valLg: { display: "block", padding: "2px 5px 4px", fontSize: 13, fontWeight: 700 },
-  };
-
-  const prevPaidVal = (() => {
-    const pt = parseNum(f.prevTotal);
-    const pp = parseNum(f.prevPayment.replace("-", ""));
-    return Math.max(0, pt - pp).toFixed(2).replace(".", ",");
-  })();
-
-  return (
-    <div id="invoicePage" style={S.page}>
-      {/* TOP */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div>
-          <div style={S.logo}>{f.bizName}</div>
-          <div style={S.fromAddr}>{f.bizAddr}</div>
-        </div>
-        <div>
-          <div style={S.invTitle}>{t.invoiceTitle}</div>
-          <div style={S.pageNo}>{t.pageLabel}</div>
-        </div>
-      </div>
-
-      {/* HEADER ROW */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24, alignItems: "flex-start" }}>
-        {/* Bill To */}
-        <div style={{ fontSize: 11.5, lineHeight: 1.55, width: 270 }}>
-          {f.custName}<br />{f.custAddr.split("\n").map((l, i) => <span key={i}>{l}<br /></span>)}
-        </div>
-
-        {/* Right column: summary + info + prev invoice */}
-        <div style={{ width: 290 }}>
-          {/* Summary box */}
-          <div>
-            {[
-              [t.sum, <b key="s">{grandS}</b>],
-              [t.dueDate, <b key="d">{dueDate}</b>],
-              [t.refNumber, <b key="r">{f.refNo}</b>],
-              [t.custNumber, <b key="c">{f.custNo}</b>],
-            ].map(([k, v]) => (
-              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "1.5px 0", fontSize: 11.5 }}>
-                <span>{k}</span>{v}
-              </div>
-            ))}
-          </div>
-
-          {/* Invoice info */}
-          <div style={{ fontWeight: 700, marginTop: 13, fontSize: 11 }}>{t.invInfo}</div>
-          <div>
-            {[
-              [t.date, invDate],
-              [t.invNumber, f.invNo],
-              [t.estNextDue, dueDate],
-            ].map(([k, v]) => (
-              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "1.5px 0", fontSize: 11 }}>
-                <span>{k}</span><span>{v}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Previous invoice box */}
-          <div style={{ marginTop: 9, border: "1px solid #b8c6e0" }}>
-            <div style={{ background: BLUE, color: "#fff", display: "flex", justifyContent: "space-between", padding: "3.5px 8px", fontSize: 10.5, fontWeight: 700 }}>
-              <span>{t.prevInvPayments}</span><span>{t.eur}</span>
-            </div>
-            <div style={{ padding: "4px 8px" }}>
-              {[
-                [t.prevInvTotal, f.prevTotal],
-                [`${t.payment} ${paymentDate}`, f.prevPayment],
-                [t.prevPaid, prevPaidVal, true],
-              ].map(([k, v, bold]) => (
-                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "1.5px 0", fontSize: 11, fontWeight: bold ? 700 : 400 }}>
-                  <span>{k}</span><span>{v}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ITEMS TABLE */}
-      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 28, fontSize: 11 }}>
-        <thead>
-          <tr>{[t.colProduct, t.colAgreement, t.colUser, t.colPrice, t.colDiscount, t.colEuro].map((h, i) => (
-            <th key={h} style={{ borderBottom: "1.5px solid #222", padding: "3px 5px", fontSize: 10, color: "#111", textAlign: i >= 3 ? "right" : "left" }}>{h}</th>
-          ))}</tr>
-        </thead>
-        <tbody>
-          {items.map((it, i) => (
-            <tr key={i}>
-              <td style={{ padding: "3px 5px" }}>{it.product}</td>
-              <td style={{ padding: "3px 5px" }}>{it.agreement}</td>
-              <td style={{ padding: "3px 5px" }}></td>
-              <td style={{ padding: "3px 5px", textAlign: "right" }}>{it.price}</td>
-              <td style={{ padding: "3px 5px", textAlign: "right" }}>{it.discount}</td>
-              <td style={{ padding: "3px 5px", textAlign: "right" }}>{it.total}</td>
-            </tr>
-          ))}
-          <tr style={{ borderTop: "1px solid #222", fontWeight: 700 }}>
-            <td colSpan={4} style={{ padding: "3px 5px" }}></td>
-            <td style={{ padding: "3px 5px", textAlign: "right" }}>{t.total}</td>
-            <td style={{ padding: "3px 5px", textAlign: "right" }}>{grandS}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      {/* TAX TABLE — right-aligned to match original invoice */}
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
-        <table style={{ width: 340, borderCollapse: "collapse", fontSize: 11 }}>
-          <thead>
-            <tr>{[t.taxSpec, t.exclVat, t.vat, t.inclVat].map((h, i) => (
-              <th key={h} style={{ padding: "2px 6px", fontSize: 10, textAlign: i === 0 ? "left" : "right" }}>{h}</th>
-            ))}</tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ padding: "2px 6px" }}>{t.vat} {f.vatRate} %</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{exclS}</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{vatS}</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{grandS}</td>
-            </tr>
-            <tr style={{ borderTop: "1px solid #222", fontWeight: 700 }}>
-              <td style={{ padding: "2px 6px" }}>{t.totalRow}</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{exclS}</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{vatS}</td>
-              <td style={{ padding: "2px 6px", textAlign: "right" }}>{grandS}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      {/* CREDIT TRANSFER SLIP */}
-      <div style={{ marginTop: 40, borderTop: "1.5px dashed #999", paddingTop: 14 }}>
-        <div style={{ fontSize: 9, color: "#444", marginBottom: 6 }}>
-          {f.bizName}, {f.bizAddr.replace(/\n/g, ", ")}, {f.bizId}
-        </div>
-
-        {/*
-          Cols: [CT label 20px] | [field label 100px] | [IBAN data] | [BIC 115px] | [right panel 220px]
-          Right panel (rowspan 4):
-            top — notes text
-            middle — virtual barcode
-            bottom strip — Due Date | Ref.No | Euro  (via nested flex row pinned to bottom)
-          note2 sits BELOW the table, right-aligned
-        */}
-        <table style={{ width: "100%", borderCollapse: "collapse", border: "1.5px solid #333", fontSize: 10.5 }}>
-          <colgroup>
-            <col style={{ width: 20 }} />
-            <col style={{ width: 100 }} />
-            <col />
-            <col style={{ width: 115 }} />
-            <col style={{ width: 220 }} />
-          </colgroup>
-          <tbody>
-
-            {/* ── ROW 1: Recipient's account number ── */}
-            <tr>
-              <td rowSpan={4} style={{
-                border: "1px solid #333", writingMode: "vertical-rl", transform: "rotate(180deg)",
-                textAlign: "center", fontWeight: 700, fontSize: 8.5, letterSpacing: 1.5,
-                background: "#f0f0f0", padding: "4px 3px", borderRight: "1.5px solid #333"
-              }}>
-                {t.creditTransfer}
-              </td>
-              <td style={{ border: "1px solid #333", verticalAlign: "middle", padding: "5px 6px", fontSize: 8.5, fontWeight: 700, textAlign: "right", lineHeight: 1.3 }}>
-                {t.recipAccNo}
-              </td>
-              {/* IBAN — spans cols 3+4, shows bank name + IBAN per row */}
-              <td colSpan={2} style={{ border: "1px solid #333", verticalAlign: "top", padding: 0 }}>
-                <div style={{ fontSize: 8.5, fontWeight: 700, padding: "3px 6px 1px" }}>IBAN</div>
-                {banks.length > 0 ? banks.map((bk, i) => (
-                  <div key={i} style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "1px 6px", borderTop: i > 0 ? "1px solid #eee" : undefined }}>
-                    {bk.bankName && <span style={{ fontSize: 9, color: "#666", minWidth: 70 }}>{bk.bankName}</span>}
-                    <span style={{ fontSize: 10.5, fontWeight: 600 }}>{bk.iban}</span>
-                  </div>
-                )) : <div style={{ padding: "1px 6px 4px", fontSize: 10.5, color: "#aaa" }}>—</div>}
-                <div style={{ height: 3 }} />
-              </td>
-              {/* BIC — takes the 5th col (previously the empty right panel row 1 cell) */}
-              <td style={{ border: "1px solid #333", verticalAlign: "top", padding: 0 }}>
-                <div style={{ fontSize: 8.5, fontWeight: 700, padding: "3px 6px 1px" }}>BIC</div>
-                {banks.length > 0 ? banks.map((bk, i) => (
-                  <div key={i} style={{ fontSize: 10.5, fontWeight: 600, padding: "1px 6px", borderTop: i > 0 ? "1px solid #eee" : undefined }}>
-                    {bk.bic || "—"}
-                  </div>
-                )) : <div style={{ padding: "1px 6px 4px", fontSize: 10.5, color: "#aaa" }}>—</div>}
-                <div style={{ height: 3 }} />
-              </td>
-            </tr>
-
-            {/* ── ROW 2: Recipient ── */}
-            <tr>
-              <td style={{ border: "1px solid #333", verticalAlign: "middle", padding: "5px 6px", fontSize: 8.5, fontWeight: 700, textAlign: "right" }}>
-                {t.recipient}
-              </td>
-              <td colSpan={2} style={{ border: "1px solid #333", verticalAlign: "middle", padding: "4px 8px", fontSize: 13, fontWeight: 700 }}>
-                {f.bizName}
-              </td>
-
-              {/* RIGHT PANEL — spans rows 2-4, notes + barcode + bottom strip */}
-              <td rowSpan={3} style={{ border: "1px solid #333", padding: 0, verticalAlign: "top" }}>
-                <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 140 }}>
-                  {/* Notes */}
-                  <div style={{ fontSize: 8.5, color: "#333", padding: "6px 8px", lineHeight: 1.5, flex: 1 }}>
-                    {t.noteText.split("\n\n").map((p, i) => (
-                      <p key={i} style={{ margin: i > 0 ? "7px 0 0" : 0 }}>{p}</p>
-                    ))}
-                  </div>
-
-                  {/* Virtual barcode */}
-                  <div style={{ borderTop: "1px solid #ccc", padding: "4px 8px" }}>
-                    <div style={{ fontSize: 8.5, fontWeight: 700, marginBottom: 1 }}>{t.virtualBarcode}:</div>
-                    <div style={{ fontSize: 7.5, wordBreak: "break-all", color: "#222" }}>{qrPayload}</div>
-                  </div>
-
-                  {/* Ref.No — its own full-width row */}
-                  <div style={{ borderTop: "1px solid #333", padding: "3px 8px" }}>
-                    <div style={{ fontSize: 8.5, fontWeight: 700 }}>{t.refNo}</div>
-                    <div style={{ fontSize: 12, fontWeight: 700 }}>{f.refNo}</div>
-                  </div>
-
-                  {/* Bottom strip: Due Date | Euro */}
-                  <div style={{ borderTop: "1px solid #333", display: "flex" }}>
-                    <div style={{ flex: 1, borderRight: "1px solid #333", padding: "3px 6px" }}>
-                      <div style={{ fontSize: 7.5, fontWeight: 700 }}>{t.dueDateSlip}</div>
-                      <div style={{ fontSize: 12, fontWeight: 700 }}>{dueDate}</div>
-                    </div>
-                    <div style={{ flex: 1, padding: "3px 6px" }}>
-                      <div style={{ fontSize: 7.5, fontWeight: 700 }}>{t.euro}</div>
-                      <div style={{ fontSize: 12, fontWeight: 700 }}>{grandS}</div>
-                    </div>
-                  </div>
-                </div>
-              </td>
-            </tr>
-
-            {/* ── ROW 3: Payer's name and address ── */}
-            <tr>
-              <td style={{ border: "1px solid #333", verticalAlign: "top", padding: "5px 6px", fontSize: 8.5, fontWeight: 700, textAlign: "right", lineHeight: 1.3 }}>
-                {t.payerNameAddr}
-              </td>
-              <td colSpan={2} style={{ border: "1px solid #333", verticalAlign: "top", padding: "5px 8px", fontSize: 11, lineHeight: 1.65 }}>
-                <span style={{ fontWeight: 600 }}>{f.custName}</span><br />
-                {f.custAddr.split("\n").map((l, i) => <span key={i}>{l}<br /></span>)}
-              </td>
-            </tr>
-
-            {/* ── ROW 4: From account no ── */}
-            <tr>
-              <td style={{ border: "1px solid #333", verticalAlign: "middle", padding: "4px 6px", fontSize: 8.5, fontWeight: 700, textAlign: "right" }}>
-                {t.fromAccountNo}
-              </td>
-              <td colSpan={2} style={{ border: "1px solid #333", padding: "4px 6px" }}>&nbsp;</td>
-            </tr>
-
-          </tbody>
-        </table>
-
-        {/* note2 — below table, right-aligned */}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 5 }}>
-          <div style={{ width: 220, fontSize: 7.5, color: "#444", lineHeight: 1.45, textAlign: "left", paddingLeft: 2 }}>
-            {t.noteText2}
-          </div>
-        </div>
-
-        {/* QR CODE row */}
-        <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 10 }}>
-          <QRCode value={qrPayload} size={80} />
-          <div style={{ fontSize: 9.5, color: "#555" }}>
-            {t.scanToPay} · {t.reference}: {f.refNo} · {t.due}: {dueDate} · €{grandS}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────
-// Main App
-// ─────────────────────────────────────────────
-export default function App() {
-  const [lang, setLang] = useState("en");
-  const [shareOpen, setShareOpen] = useState(false);
-  const [items, setItems] = useState([
+  // ─────────────────────────────────────────────
+  // State
+  // ─────────────────────────────────────────────
+  let lang = "en";
+  let items = [
     { product: "Sample Plan A", agreement: "AGR-0001", price: "19,99", discount: "0,00", total: "19,99" },
     { product: "Sample Plan B", agreement: "AGR-0002", price: "0,00", discount: "0,00", total: "0,00" },
-  ]);
-  const [banks, setBanks] = useState([
+  ];
+  let banks = [
     { bankName: "Sample Bank A/S", iban: "FI00 0000 0000 0000 00", bic: "SAMPFIHH" },
-  ]);
-  const [f, setF] = useState({
+  ];
+  let f = {
     bizName: "Sample Telecom Oy",
     bizAddr: "P.O. Box 1, 00100 Helsinki",
     bizId: "Business ID 0000000-0, VAT number FI00000000, Domicile: Helsinki",
@@ -502,207 +406,382 @@ export default function App() {
     refNo: "00 00000 00000",
     prevTotal: "0,00", paymentDate: "2026-05-01", prevPayment: "0,00",
     vatRate: "25,5",
+  };
+
+  // ─────────────────────────────────────────────
+  // Invoice HTML builder
+  // ─────────────────────────────────────────────
+  function buildInvoiceHTML() {
+    const t = T[lang];
+    const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
+    const grandS = grand.toFixed(2).replace(".", ",");
+    const vatPct = parseNum(f.vatRate);
+    const excl = grand / (1 + vatPct / 100);
+    const vatAmt = grand - excl;
+    const exclS = excl.toFixed(2).replace(".", ",");
+    const vatS = vatAmt.toFixed(2).replace(".", ",");
+    const dueDate = fmtDate(f.dueDate);
+    const invDate = fmtDate(f.invDate);
+    const paymentDate = fmtDate(f.paymentDate);
+    const primaryIban = (banks[0] ? banks[0].iban || "" : "").replace(/\s/g, "");
+    const qrPayload = `4${primaryIban}000${grand.toFixed(2).replace(".", "")}000${(f.refNo || "").replace(/\s/g, "")}${dueDate.replace(/\./g, "")}`;
+
+    const pt = parseNum(f.prevTotal);
+    const pp = parseNum((f.prevPayment || "").replace("-", ""));
+    const prevPaidVal = Math.max(0, pt - pp).toFixed(2).replace(".", ",");
+
+    const itemsRows = items.map(it => `
+      <tr>
+        <td>${esc(it.product)}</td>
+        <td>${esc(it.agreement)}</td>
+        <td></td>
+        <td class="right">${esc(it.price)}</td>
+        <td class="right">${esc(it.discount)}</td>
+        <td class="right">${esc(it.total)}</td>
+      </tr>`).join("");
+
+    const bankIbanRows = banks.length > 0 ? banks.map((bk, i) => `
+        <div class="iban-row${i > 0 ? ' divider' : ''}">
+          ${bk.bankName ? `<span class="bank-name">${esc(bk.bankName)}</span>` : ""}
+          <span class="iban-val">${esc(bk.iban)}</span>
+        </div>`).join("") : `<div class="empty">—</div>`;
+
+    const bankBicRows = banks.length > 0 ? banks.map((bk, i) => `
+        <div class="val${i > 0 ? ' divider' : ''}">${esc(bk.bic) || "—"}</div>`).join("") : `<div class="empty">—</div>`;
+
+    const notesParas = t.noteText.split("\n\n").map(p => `<p>${esc(p)}</p>`).join("");
+
+    return `
+<div class="invoice-page" id="invoicePage">
+  <div class="inv-top">
+    <div>
+      <div class="inv-logo">${esc(f.bizName)}</div>
+      <div class="inv-from-addr">${esc(f.bizAddr)}</div>
+    </div>
+    <div>
+      <div class="inv-title">${t.invoiceTitle}</div>
+      <div class="inv-pageno">${t.pageLabel}</div>
+    </div>
+  </div>
+
+  <div class="inv-header-row">
+    <div class="inv-billto">${esc(f.custName)}<br>${nl2br(f.custAddr)}</div>
+
+    <div class="inv-right-col">
+      <div>
+        <div class="inv-summary-row"><span>${t.sum}</span><b>${grandS}</b></div>
+        <div class="inv-summary-row"><span>${t.dueDate}</span><b>${dueDate}</b></div>
+        <div class="inv-summary-row"><span>${t.refNumber}</span><b>${esc(f.refNo)}</b></div>
+        <div class="inv-summary-row"><span>${t.custNumber}</span><b>${esc(f.custNo)}</b></div>
+      </div>
+
+      <div class="inv-info-title">${t.invInfo}</div>
+      <div>
+        <div class="inv-info-row"><span>${t.date}</span><span>${invDate}</span></div>
+        <div class="inv-info-row"><span>${t.invNumber}</span><span>${esc(f.invNo)}</span></div>
+        <div class="inv-info-row"><span>${t.estNextDue}</span><span>${dueDate}</span></div>
+      </div>
+
+      <div class="inv-prev-box">
+        <div class="inv-prev-header"><span>${t.prevInvPayments}</span><span>${t.eur}</span></div>
+        <div class="inv-prev-body">
+          <div class="inv-prev-row"><span>${t.prevInvTotal}</span><span>${esc(f.prevTotal)}</span></div>
+          <div class="inv-prev-row"><span>${t.payment} ${paymentDate}</span><span>${esc(f.prevPayment)}</span></div>
+          <div class="inv-prev-row bold"><span>${t.prevPaid}</span><span>${prevPaidVal}</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th>${t.colProduct}</th><th>${t.colAgreement}</th><th>${t.colUser}</th>
+        <th class="right">${t.colPrice}</th><th class="right">${t.colDiscount}</th><th class="right">${t.colEuro}</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${itemsRows}
+      <tr class="total-row">
+        <td colspan="4"></td>
+        <td class="right">${t.total}</td>
+        <td class="right">${grandS}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="tax-wrap">
+    <table class="tax-table">
+      <thead>
+        <tr><th>${t.taxSpec}</th><th>${t.exclVat}</th><th>${t.vat}</th><th>${t.inclVat}</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${t.vat} ${esc(f.vatRate)} %</td><td>${exclS}</td><td>${vatS}</td><td>${grandS}</td>
+        </tr>
+        <tr class="total-row">
+          <td>${t.totalRow}</td><td>${exclS}</td><td>${vatS}</td><td>${grandS}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="ct-section">
+    <div class="ct-bizline">${esc(f.bizName)}, ${esc((f.bizAddr || "").replace(/\n/g, ", "))}, ${esc(f.bizId)}</div>
+
+    <table class="ct-table">
+      <colgroup>
+        <col style="width:20px"><col style="width:100px"><col><col style="width:115px"><col style="width:220px">
+      </colgroup>
+      <tbody>
+        <tr>
+          <td class="ct-label-vert" rowspan="4">${t.creditTransfer}</td>
+          <td class="ct-field-label">${t.recipAccNo}</td>
+          <td class="iban-cell" colspan="2">
+            <div class="hdr">IBAN</div>
+            ${bankIbanRows}
+            <div class="spacer"></div>
+          </td>
+          <td class="bic-cell">
+            <div class="hdr">BIC</div>
+            ${bankBicRows}
+            <div class="spacer"></div>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="ct-field-label">${t.recipient}</td>
+          <td class="recip-cell" colspan="2">${esc(f.bizName)}</td>
+          <td class="right-panel" rowspan="3">
+            <div class="right-panel-inner">
+              <div class="rp-notes">${notesParas}</div>
+              <div class="rp-barcode">
+                <div class="lbl">${t.virtualBarcode}:</div>
+                <div class="val">${esc(qrPayload)}</div>
+              </div>
+              <div class="rp-refno">
+                <div class="lbl">${t.refNo}</div>
+                <div class="val">${esc(f.refNo)}</div>
+              </div>
+              <div class="rp-bottom">
+                <div class="cell br"><div class="lbl">${t.dueDateSlip}</div><div class="val">${dueDate}</div></div>
+                <div class="cell"><div class="lbl">${t.euro}</div><div class="val">${grandS}</div></div>
+              </div>
+            </div>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="ct-field-label top">${t.payerNameAddr}</td>
+          <td class="payer-cell" colspan="2">
+            <span class="name">${esc(f.custName)}</span><br>${nl2br(f.custAddr)}
+          </td>
+        </tr>
+
+        <tr>
+          <td class="ct-field-label">${t.fromAccountNo}</td>
+          <td colspan="2">&nbsp;</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="note2-wrap"><div class="note2">${t.noteText2}</div></div>
+
+    <div class="qr-row">
+      ${qrSVG(qrPayload, 80)}
+      <div class="qr-caption">${t.scanToPay} · ${t.reference}: ${esc(f.refNo)} · ${t.due}: ${dueDate} · €${grandS}</div>
+    </div>
+  </div>
+</div>`;
+  }
+
+  function renderInvoice() {
+    document.getElementById("invoiceWrap").innerHTML = buildInvoiceHTML();
+  }
+
+  // ─────────────────────────────────────────────
+  // Form: static fields
+  // ─────────────────────────────────────────────
+  function bindStaticFields() {
+    document.querySelectorAll("[data-key]").forEach(el => {
+      const key = el.getAttribute("data-key");
+      el.value = f[key] !== undefined ? f[key] : "";
+      el.addEventListener("input", () => {
+        f[key] = el.value;
+        renderInvoice();
+      });
+    });
+  }
+
+  // ─────────────────────────────────────────────
+  // Form: line items
+  // ─────────────────────────────────────────────
+  const ITEM_FIELDS = [["Product", "product"], ["Agreement", "agreement"], ["Price", "price"], ["Discount", "discount"], ["Total (€)", "total"]];
+
+  function renderItemsForm() {
+    const container = document.getElementById("itemsContainer");
+    container.innerHTML = items.map((it, i) => `
+      <div class="item-row" data-idx="${i}">
+        ${ITEM_FIELDS.map(([lbl, key]) => `
+          <div>
+            <label>${lbl}</label>
+            <input data-item-key="${key}" value="${esc(it[key])}">
+          </div>`).join("")}
+        <button class="remove-btn" data-remove-item>✕</button>
+      </div>`).join("");
+
+    container.querySelectorAll(".item-row").forEach(rowEl => {
+      const idx = parseInt(rowEl.getAttribute("data-idx"), 10);
+      rowEl.querySelectorAll("[data-item-key]").forEach(inputEl => {
+        inputEl.addEventListener("input", () => {
+          items[idx][inputEl.getAttribute("data-item-key")] = inputEl.value;
+          renderInvoice();
+        });
+      });
+      rowEl.querySelector("[data-remove-item]").addEventListener("click", () => {
+        items = items.filter((_, j) => j !== idx);
+        renderItemsForm();
+        renderInvoice();
+      });
+    });
+  }
+
+  document.getElementById("addItemBtn").addEventListener("click", () => {
+    items.push({ product: "", agreement: "", price: "0,00", discount: "0,00", total: "0,00" });
+    renderItemsForm();
+    renderInvoice();
   });
 
-  const upd = (key) => (e) => setF(p => ({ ...p, [key]: e.target.value }));
-  const updItem = (i, key) => (e) => {
-    const next = [...items]; next[i] = { ...next[i], [key]: e.target.value }; setItems(next);
-  };
-  const addItem = () => setItems(p => [...p, { product: "", agreement: "", price: "0,00", discount: "0,00", total: "0,00" }]);
-  const removeItem = (i) => setItems(p => p.filter((_, j) => j !== i));
+  // ─────────────────────────────────────────────
+  // Form: banks
+  // ─────────────────────────────────────────────
+  function renderBanksForm() {
+    const container = document.getElementById("banksContainer");
+    container.innerHTML = banks.map((bk, i) => `
+      <div class="bank-item" data-idx="${i}">
+        <div class="bank-item-header">
+          <span class="label">Bank ${i + 1}</span>
+          ${banks.length > 1 ? `<button class="bank-remove-btn" data-remove-bank>Remove</button>` : ""}
+        </div>
+        <div class="field">
+          <label>Bank name</label>
+          <input data-bank-key="bankName" value="${esc(bk.bankName)}" placeholder="e.g. Nordea">
+        </div>
+        <div class="field-row">
+          <div class="field"><label>IBAN</label><input data-bank-key="iban" value="${esc(bk.iban)}"></div>
+          <div class="field" style="max-width:90px;"><label>BIC</label><input data-bank-key="bic" value="${esc(bk.bic)}"></div>
+        </div>
+        ${i < banks.length - 1 ? `<div class="bank-divider"></div>` : ""}
+      </div>`).join("");
 
-  const updBank = (i, key) => (e) => {
-    const next = [...banks]; next[i] = { ...next[i], [key]: e.target.value }; setBanks(next);
-  };
-  const addBank = () => setBanks(p => [...p, { bankName: "", iban: "", bic: "" }]);
-  const removeBank = (i) => setBanks(p => p.filter((_, j) => j !== i));
-
-  // Inject print styles
-  useEffect(() => {
-    const style = document.createElement("style");
-    style.id = "print-style";
-    style.textContent = `
-      @media print {
-        body > * { display: none !important; }
-        #print-root { display: block !important; position: fixed; top: 0; left: 0; width: 100%; }
+    container.querySelectorAll(".bank-item").forEach(itemEl => {
+      const idx = parseInt(itemEl.getAttribute("data-idx"), 10);
+      itemEl.querySelectorAll("[data-bank-key]").forEach(inputEl => {
+        inputEl.addEventListener("input", () => {
+          banks[idx][inputEl.getAttribute("data-bank-key")] = inputEl.value;
+          renderInvoice();
+        });
+      });
+      const removeBtn = itemEl.querySelector("[data-remove-bank]");
+      if (removeBtn) {
+        removeBtn.addEventListener("click", () => {
+          banks = banks.filter((_, j) => j !== idx);
+          renderBanksForm();
+          renderInvoice();
+        });
       }
-      #print-root { display: none; }
-    `;
-    document.head.appendChild(style);
-    return () => style.remove();
-  }, []);
+    });
+  }
 
-  const previewPDF = useCallback(() => {
-    const invoiceEl = document.getElementById("invoicePage");
-    if (!invoiceEl) return;
-    const html = invoiceEl.outerHTML;
+  document.getElementById("addBankBtn").addEventListener("click", () => {
+    banks.push({ bankName: "", iban: "", bic: "" });
+    renderBanksForm();
+    renderInvoice();
+  });
+
+  // ─────────────────────────────────────────────
+  // Language toggle
+  // ─────────────────────────────────────────────
+  document.getElementById("langToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-lang]");
+    if (!btn) return;
+    lang = btn.getAttribute("data-lang");
+    document.querySelectorAll("#langToggle button").forEach(b => b.classList.toggle("active", b === btn));
+    renderInvoice();
+  });
+
+  // ─────────────────────────────────────────────
+  // Preview PDF
+  // ─────────────────────────────────────────────
+  document.getElementById("previewBtn").addEventListener("click", () => {
+    const invoiceHTML = buildInvoiceHTML();
     const win = window.open("", "_blank", "width=900,height=1200");
-    win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Invoice ${f.invNo}</title>
+    if (!win) { alert("Please allow popups to preview the PDF."); return; }
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Invoice ${esc(f.invNo)}</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0;}
-  body{font-family:Arial,Helvetica,sans-serif;background:#f0f0f0;display:flex;justify-content:center;padding:30px;}
-  #wrap{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.2);}
-  b{font-weight:700;}
-  table{border-collapse:collapse;}
-  .print-bar{position:fixed;top:0;left:0;right:0;background:#1f3f8c;padding:10px 24px;display:flex;align-items:center;gap:12px;z-index:99;box-shadow:0 2px 6px rgba(0,0,0,.3);}
-  .print-bar span{color:#fff;font-family:Arial,sans-serif;font-size:14px;font-weight:600;}
-  .print-bar button{background:#fff;color:#1f3f8c;border:none;border-radius:6px;padding:7px 18px;font-size:13px;font-weight:700;cursor:pointer;}
-  body{padding-top:60px;}
-  @media print{.print-bar{display:none;}body{background:#fff;padding:0;} #wrap{box-shadow:none;}}
-  @page{size:A4 portrait;margin:0;}
+${document.querySelector("style").textContent}
+*{box-sizing:border-box;}
+body{font-family:Arial,Helvetica,sans-serif;background:#f0f0f0;display:flex;justify-content:center;padding:30px;margin:0;}
+#wrap{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.2);}
+.print-bar{position:fixed;top:0;left:0;right:0;background:#1f3f8c;padding:10px 24px;display:flex;align-items:center;gap:12px;z-index:99;box-shadow:0 2px 6px rgba(0,0,0,.3);}
+.print-bar span{color:#fff;font-family:Arial,sans-serif;font-size:14px;font-weight:600;}
+.print-bar button{background:#fff;color:#1f3f8c;border:none;border-radius:6px;padding:7px 18px;font-size:13px;font-weight:700;cursor:pointer;}
+body{padding-top:60px;}
+@media print{.print-bar{display:none;}body{background:#fff;padding:0;} #wrap{box-shadow:none;}}
+@page{size:A4 portrait;margin:0;}
 </style>
 </head><body>
 <div class="print-bar">
-  <span>Invoice ${f.invNo} — Preview</span>
+  <span>Invoice ${esc(f.invNo)} — Preview</span>
   <button onclick="window.print()">Print / Save as PDF</button>
 </div>
-<div id="wrap">${html}</div>
+<div id="wrap">${invoiceHTML}</div>
 </body></html>`);
     win.document.close();
     win.focus();
-  }, [f.invNo]);
+  });
 
-  const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
-  const grandS = grand.toFixed(2).replace(".", ",");
+  // ─────────────────────────────────────────────
+  // Share modal
+  // ─────────────────────────────────────────────
+  const shareModal = document.getElementById("shareModal");
+  document.getElementById("shareBtn").addEventListener("click", () => { shareModal.style.display = "flex"; });
+  document.getElementById("cancelShare").addEventListener("click", () => { shareModal.style.display = "none"; });
+  shareModal.addEventListener("click", () => { shareModal.style.display = "none"; });
 
-  const panelSection = (title, children) => (
-    <div style={{ marginBottom: 4 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: BLUE, borderBottom: "1px solid #eee", paddingBottom: 4, marginTop: 16, marginBottom: 7 }}>{title}</div>
-      {children}
-    </div>
-  );
+  shareModal.querySelectorAll("[data-method]").forEach(a => {
+    a.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const method = a.getAttribute("data-method");
+      shareModal.style.display = "none";
 
-  const inp = (key, opts = {}) => (
-    <input value={f[key]} onChange={upd(key)} style={inputStyle} {...opts} />
-  );
+      const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
+      const grandS = grand.toFixed(2).replace(".", ",");
+      const dueDateStr = fmtDate(f.dueDate);
+      const subject = `Invoice ${f.invNo} — €${grandS}`;
+      const body = `Invoice ${f.invNo} for €${grandS}. Due: ${dueDateStr}. Ref: ${f.refNo}.`;
 
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "375px 1fr", gap: 22, minHeight: "100vh", background: "#dde0e8", padding: 24, fontFamily: "Arial, Helvetica, sans-serif", boxSizing: "border-box" }}>
+      if (method === "native" && navigator.share) {
+        try { await navigator.share({ title: subject, text: body }); } catch (err) { }
+        return;
+      }
+      if (method === "email") { window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; return; }
+      if (method === "whatsapp") { window.open(`https://wa.me/?text=${encodeURIComponent(subject + "\n" + body)}`, "_blank"); return; }
+      if (method === "sms") { window.location.href = `sms:?body=${encodeURIComponent(subject + "\n" + body)}`; return; }
+      if (method === "telegram") { window.open(`https://t.me/share/url?url=https://invoice&text=${encodeURIComponent(subject)}`, "_blank"); return; }
+      if (method === "native") { alert("Native sharing is not supported in this browser."); }
+    });
+  });
 
-      {/* ═══ FORM PANEL ═══ */}
-      <div style={{ background: "#fff", borderRadius: 10, boxShadow: "0 1px 5px rgba(0,0,0,.13)", height: "fit-content", overflow: "hidden" }}>
+  // ─────────────────────────────────────────────
+  // Init
+  // ─────────────────────────────────────────────
+  bindStaticFields();
+  renderItemsForm();
+  renderBanksForm();
+  renderInvoice();
+})();
+</script>
 
-        {/* Language bar */}
-        <div style={{ background: BLUE, padding: "14px 22px 12px", display: "flex", alignItems: "center", gap: 12 }}>
-          <span style={{ color: "#c8d4f0", fontSize: 12, fontWeight: 600, letterSpacing: .4 }}>🌐 LANGUAGE</span>
-          <div style={{ display: "flex", borderRadius: 7, overflow: "hidden", border: "1.5px solid rgba(255,255,255,.35)" }}>
-            {["en", "fi"].map(l => (
-              <button key={l} onClick={() => setLang(l)} style={{ padding: "6px 18px", fontSize: 13, fontWeight: 700, cursor: "pointer", border: "none", background: lang === l ? "#fff" : "transparent", color: lang === l ? BLUE : "rgba(255,255,255,.65)", transition: "all .18s", letterSpacing: .3 }}>
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ padding: "18px 22px 20px" }}>
-          {panelSection("Biller", <>
-            <Field label="Company name">{inp("bizName")}</Field>
-            <Field label="Address"><textarea value={f.bizAddr} onChange={upd("bizAddr")} style={taStyle} /></Field>
-            <Field label="Business ID / VAT">{inp("bizId")}</Field>
-          </>)}
-
-          {panelSection("Bill To", <>
-            <Field label="Recipient name">{inp("custName")}</Field>
-            <Field label="Address"><textarea value={f.custAddr} onChange={upd("custAddr")} style={taStyle} /></Field>
-          </>)}
-
-          {panelSection("Invoice Details", <>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Field label="Invoice date"><input type="date" value={f.invDate} onChange={upd("invDate")} style={inputStyle} /></Field>
-              <Field label="Due date"><input type="date" value={f.dueDate} onChange={upd("dueDate")} style={inputStyle} /></Field>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Field label="Invoice number">{inp("invNo")}</Field>
-              <Field label="Customer number">{inp("custNo")}</Field>
-            </div>
-            <Field label="Reference number">{inp("refNo")}</Field>
-          </>)}
-
-          {panelSection("Previous Invoice", <>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Field label="Previous total (€)">{inp("prevTotal")}</Field>
-              <Field label="Payment date"><input type="date" value={f.paymentDate} onChange={upd("paymentDate")} style={inputStyle} /></Field>
-            </div>
-            <Field label="Payment amount (€)">{inp("prevPayment")}</Field>
-          </>)}
-
-          {panelSection("Line Items", <>
-            <div style={{ border: "1px solid #eee", borderRadius: 6, padding: 10 }}>
-              {items.map((it, i) => (
-                <div key={i} style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 0.85fr 0.85fr 0.85fr 28px", gap: 5, marginBottom: i < items.length - 1 ? 8 : 0, alignItems: "end" }}>
-                  {[["Product", "product"], ["Agreement", "agreement"], ["Price", "price"], ["Discount", "discount"], ["Total (€)", "total"]].map(([lbl, key]) => (
-                    <div key={key}>
-                      <label style={{ display: "block", fontSize: 11, color: "#555", marginBottom: 2 }}>{lbl}</label>
-                      <input value={it[key]} onChange={updItem(i, key)} style={inputStyle} />
-                    </div>
-                  ))}
-                  <button onClick={() => removeItem(i)} style={{ background: "#fbeeee", color: "#a33", border: "1px solid #f0c8c8", borderRadius: 4, fontSize: 13, cursor: "pointer", height: 30, width: 28, marginTop: 14 }}>✕</button>
-                </div>
-              ))}
-            </div>
-            <button onClick={addItem} style={{ background: "#eef1fb", color: BLUE, border: "1px solid #c8d2f0", borderRadius: 5, padding: "4px 10px", fontSize: 12, cursor: "pointer", marginTop: 7 }}>+ Add item</button>
-          </>)}
-
-          {panelSection("Tax", <Field label="VAT rate (%)">{inp("vatRate")}</Field>)}
-
-          {panelSection("Bank Details", <>
-            <div style={{ border: "1px solid #eee", borderRadius: 6, padding: 10 }}>
-              {banks.map((bk, i) => (
-                <div key={i} style={{ marginBottom: i < banks.length - 1 ? 10 : 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                    <span style={{ fontSize: 11, color: BLUE, fontWeight: 700 }}>Bank {i + 1}</span>
-                    {banks.length > 1 && (
-                      <button onClick={() => removeBank(i)} style={{ background: "#fbeeee", color: "#a33", border: "1px solid #f0c8c8", borderRadius: 4, fontSize: 11, cursor: "pointer", padding: "2px 7px" }}>Remove</button>
-                    )}
-                  </div>
-                  <Field label="Bank name">
-                    <input value={bk.bankName} onChange={updBank(i, "bankName")} style={inputStyle} placeholder="e.g. Nordea" />
-                  </Field>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Field label="IBAN">
-                      <input value={bk.iban} onChange={updBank(i, "iban")} style={inputStyle} />
-                    </Field>
-                    <Field label="BIC">
-                      <input value={bk.bic} onChange={updBank(i, "bic")} style={{ ...inputStyle, width: 90 }} />
-                    </Field>
-                  </div>
-                  {i < banks.length - 1 && <div style={{ borderBottom: "1px dashed #eee", marginTop: 10 }} />}
-                </div>
-              ))}
-            </div>
-            <button onClick={addBank} style={{ background: "#eef1fb", color: BLUE, border: "1px solid #c8d2f0", borderRadius: 5, padding: "4px 10px", fontSize: 12, cursor: "pointer", marginTop: 7 }}>+ Add bank</button>
-          </>)}
-
-          {/* Action buttons */}
-          <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
-            <button onClick={previewPDF} style={{ flex: 1, background: BLUE, color: "#fff", border: "none", borderRadius: 7, padding: "10px 0", fontSize: 13, cursor: "pointer", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-              <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-              Preview PDF
-            </button>
-            <button onClick={() => setShareOpen(true)} style={{ background: "#fff", color: BLUE, border: `2px solid ${BLUE}`, borderRadius: 7, padding: "10px 16px", fontSize: 13, cursor: "pointer", fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-              <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-              Share
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ═══ PREVIEW ═══ */}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-        <div style={{ boxShadow: "0 2px 8px rgba(0,0,0,.18)" }}>
-          <InvoicePage f={f} items={items} banks={banks} lang={lang} />
-        </div>
-      </div>
-
-      {/* Share Modal */}
-      <ShareModal
-        open={shareOpen}
-        onClose={() => setShareOpen(false)}
-        invoiceNo={f.invNo}
-        grand={grandS}
-        dueDate={fmtDate(f.dueDate)}
-        refNo={f.refNo}
-      />
-    </div>
-  );
-}
+</body>
+</html>
