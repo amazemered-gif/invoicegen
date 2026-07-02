@@ -35,12 +35,21 @@
   .field-row .field { flex: 1; }
 
   .item-box, .bank-box { border: 1px solid #eee; border-radius: 6px; padding: 10px; }
-  .item-row { display: grid; grid-template-columns: 1.6fr 1fr 0.85fr 0.85fr 0.85fr 28px; gap: 5px; margin-bottom: 8px; align-items: end; }
-  .item-row:last-child { margin-bottom: 0; }
-  .item-row label { display: block; font-size: 11px; color: #555; margin-bottom: 2px; }
-  .item-row input { width: 100%; padding: 6px 8px; font-size: 12.5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-  .remove-btn { background: #fbeeee; color: #a33; border: 1px solid #f0c8c8; border-radius: 4px; font-size: 13px; cursor: pointer; height: 30px; width: 28px; margin-top: 14px; }
+  .item-block { margin-bottom: 10px; }
+  .item-block:last-child { margin-bottom: 0; }
+  .item-block-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .item-block-header .item-num { font-size: 11px; color: var(--blue); font-weight: 700; }
+  .item-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .item-row-4 label { display: block; font-size: 11px; color: #555; margin-bottom: 2px; }
+  .item-row-4 input { width: 100%; padding: 6px 8px; font-size: 12.5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+  .computed-total { padding: 6px 8px; font-size: 12.5px; border: 1px solid #e0e0e0; border-radius: 5px; background: #f7f8fb; color: #333; font-weight: 700; box-sizing: border-box; }
+  .item-divider { border-bottom: 1px dashed #eee; margin: 10px 0; }
+  .remove-btn { background: #fbeeee; color: #a33; border: 1px solid #f0c8c8; border-radius: 4px; font-size: 12px; cursor: pointer; padding: 3px 9px; }
   .add-btn { background: #eef1fb; color: var(--blue); border: 1px solid #c8d2f0; border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer; margin-top: 7px; }
+  @media (max-width: 420px) {
+    .item-row-4 { grid-template-columns: repeat(2, 1fr); }
+    .field-row { flex-direction: column; gap: 0; }
+  }
 
   .bank-item { margin-bottom: 10px; }
   .bank-item:last-child { margin-bottom: 0; }
@@ -49,13 +58,14 @@
   .bank-remove-btn { background: #fbeeee; color: #a33; border: 1px solid #f0c8c8; border-radius: 4px; font-size: 11px; cursor: pointer; padding: 2px 7px; }
   .bank-divider { border-bottom: 1px dashed #eee; margin-top: 10px; }
 
-  .actions { display: flex; gap: 8px; margin-top: 18px; }
-  .btn-primary { flex: 1; background: var(--blue); color: #fff; border: none; border-radius: 7px; padding: 10px 0; font-size: 13px; cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+  .btn-primary { flex: 1; min-width: 140px; background: var(--blue); color: #fff; border: none; border-radius: 7px; padding: 10px 0; font-size: 13px; cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .btn-secondary { background: #fff; color: var(--blue); border: 2px solid var(--blue); border-radius: 7px; padding: 10px 16px; font-size: 13px; cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 
   /* ── PREVIEW ── */
-  .preview-panel { display: flex; flex-direction: column; align-items: center; }
-  .preview-shadow { box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  .preview-panel { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  .preview-scale-outer { width: 100%; max-width: 794px; display: flex; justify-content: center; overflow: hidden; }
+  .preview-shadow { box-shadow: 0 2px 8px rgba(0,0,0,.18); transform-origin: top center; }
 
   /* ── INVOICE ── */
   .invoice-page { background: #fff; width: 794px; min-height: 1123px; padding: 44px 52px 40px; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; line-height: 1.38; color: #1a1a1a; box-sizing: border-box; }
@@ -139,7 +149,7 @@
 
   /* ── SHARE MODAL ── */
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 999; display: flex; align-items: center; justify-content: center; }
-  .modal { background: #fff; border-radius: 14px; padding: 26px 28px; width: 300px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  .modal { background: #fff; border-radius: 14px; padding: 26px 28px; width: 300px; max-width: 88vw; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
   .modal-title { font-size: 16px; font-weight: 700; color: var(--blue); margin-bottom: 16px; }
   .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .modal-grid a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1px solid #ddd; border-radius: 9px; cursor: pointer; font-size: 12px; color: #333; text-decoration: none; }
@@ -148,7 +158,11 @@
 
   @media (max-width: 900px) {
     .app { grid-template-columns: 1fr; }
-    .preview-panel { overflow-x: auto; width: 100%; }
+  }
+  @media (max-width: 600px) {
+    .app { padding: 12px; gap: 14px; }
+    .form-content { padding: 14px 16px 16px; }
+    .lang-bar { padding: 12px 16px 10px; }
   }
 </style>
 </head>
@@ -236,7 +250,9 @@
 
   <!-- ═══ PREVIEW ═══ -->
   <div class="preview-panel">
-    <div class="preview-shadow" id="invoiceWrap"></div>
+    <div class="preview-scale-outer" id="invoiceScaleOuter">
+      <div class="preview-shadow" id="invoiceWrap"></div>
+    </div>
   </div>
 
 </div>
@@ -287,7 +303,7 @@
       prevInvPayments: "Previous invoice and payments", eur: "EUR",
       prevInvTotal: "Total sum of previous invoice", payment: "Payment",
       prevPaid: "The previous invoice has been paid",
-      colProduct: "PRODUCT", colAgreement: "AGREEMENT", colUser: "USER",
+      colProduct: "PRODUCT", colAgreement: "AGREEMENT", colQty: "PCS",
       colPrice: "PRICE", colDiscount: "DISCOUNT", colEuro: "EURO", total: "TOTAL",
       taxSpec: "SPECIFICATION OF TAXES", exclVat: "excl. VAT", vat: "VAT", inclVat: "incl. VAT",
       totalRow: "Total", creditTransfer: "CREDIT TRANSFER",
@@ -307,7 +323,7 @@
       prevInvPayments: "Edellinen lasku ja maksut", eur: "EUR",
       prevInvTotal: "Edellisen laskun kokonaissumma", payment: "Maksu",
       prevPaid: "Edellinen lasku on maksettu",
-      colProduct: "TUOTE", colAgreement: "SOPIMUS", colUser: "KÄYTTÄJÄ",
+      colProduct: "TUOTE", colAgreement: "SOPIMUS", colQty: "KPL",
       colPrice: "HINTA", colDiscount: "ALENNUS", colEuro: "EURO", total: "YHTEENSÄ",
       taxSpec: "VEROTIEDOT", exclVat: "ilman ALV", vat: "ALV", inclVat: "sis. ALV",
       totalRow: "Yhteensä", creditTransfer: "TILISIIRTO",
@@ -332,6 +348,8 @@
     return `${d}.${m}.${y}`;
   }
   function parseNum(s) { return parseFloat((s || "0").replace(",", ".")) || 0; }
+  function computeTotal(it) { return (parseNum(it.price) * parseNum(it.qty)) - parseNum(it.discount); }
+  function totalStr(it) { return computeTotal(it).toFixed(2).replace(".", ","); }
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -389,8 +407,8 @@
   // ─────────────────────────────────────────────
   let lang = "en";
   let items = [
-    { product: "Sample Plan A", agreement: "AGR-0001", price: "19,99", discount: "0,00", total: "19,99" },
-    { product: "Sample Plan B", agreement: "AGR-0002", price: "0,00", discount: "0,00", total: "0,00" },
+    { product: "Sample Plan A", agreement: "AGR-0001", price: "19,99", qty: "1", discount: "0,00" },
+    { product: "Sample Plan B", agreement: "AGR-0002", price: "0,00", qty: "1", discount: "0,00" },
   ];
   let banks = [
     { bankName: "Sample Bank A/S", iban: "FI00 0000 0000 0000 00", bic: "SAMPFIHH" },
@@ -413,7 +431,7 @@
   // ─────────────────────────────────────────────
   function buildInvoiceHTML() {
     const t = T[lang];
-    const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
+    const grand = items.reduce((s, it) => s + computeTotal(it), 0);
     const grandS = grand.toFixed(2).replace(".", ",");
     const vatPct = parseNum(f.vatRate);
     const excl = grand / (1 + vatPct / 100);
@@ -434,10 +452,10 @@
       <tr>
         <td>${esc(it.product)}</td>
         <td>${esc(it.agreement)}</td>
-        <td></td>
         <td class="right">${esc(it.price)}</td>
+        <td class="right">${esc(it.qty)}</td>
         <td class="right">${esc(it.discount)}</td>
-        <td class="right">${esc(it.total)}</td>
+        <td class="right">${totalStr(it)}</td>
       </tr>`).join("");
 
     const bankIbanRows = banks.length > 0 ? banks.map((bk, i) => `
@@ -496,8 +514,8 @@
   <table class="items-table">
     <thead>
       <tr>
-        <th>${t.colProduct}</th><th>${t.colAgreement}</th><th>${t.colUser}</th>
-        <th class="right">${t.colPrice}</th><th class="right">${t.colDiscount}</th><th class="right">${t.colEuro}</th>
+        <th>${t.colProduct}</th><th>${t.colAgreement}</th>
+        <th class="right">${t.colPrice}</th><th class="right">${t.colQty}</th><th class="right">${t.colDiscount}</th><th class="right">${t.colEuro}</th>
       </tr>
     </thead>
     <tbody>
@@ -597,7 +615,22 @@
 
   function renderInvoice() {
     document.getElementById("invoiceWrap").innerHTML = buildInvoiceHTML();
+    updateInvoiceScale();
   }
+
+  // Scale the fixed-width (794px) invoice page down to fit narrow / mobile viewports
+  function updateInvoiceScale() {
+    const outer = document.getElementById("invoiceScaleOuter");
+    const wrap = document.getElementById("invoiceWrap");
+    const page = wrap.querySelector(".invoice-page");
+    if (!outer || !wrap || !page) return;
+    const pageWidth = 794;
+    const available = outer.clientWidth;
+    const scale = available > 0 && available < pageWidth ? available / pageWidth : 1;
+    wrap.style.transform = scale < 1 ? `scale(${scale})` : "";
+    outer.style.height = scale < 1 ? (page.offsetHeight * scale) + "px" : "";
+  }
+  window.addEventListener("resize", updateInvoiceScale);
 
   // ─────────────────────────────────────────────
   // Form: static fields
@@ -616,29 +649,46 @@
   // ─────────────────────────────────────────────
   // Form: line items
   // ─────────────────────────────────────────────
-  const ITEM_FIELDS = [["Product", "product"], ["Agreement", "agreement"], ["Price", "price"], ["Discount", "discount"], ["Total (€)", "total"]];
+  const ITEM_TOP_FIELDS = [["Product", "product"], ["Agreement", "agreement"]];
+  const ITEM_ROW_FIELDS = [["Price", "price"], ["KPL/PCS", "qty"], ["Discount", "discount"]];
 
   function renderItemsForm() {
     const container = document.getElementById("itemsContainer");
     container.innerHTML = items.map((it, i) => `
-      <div class="item-row" data-idx="${i}">
-        ${ITEM_FIELDS.map(([lbl, key]) => `
-          <div>
+      <div class="item-block" data-idx="${i}">
+        <div class="item-block-header">
+          <span class="item-num">Item ${i + 1}</span>
+          <button class="remove-btn" data-remove-item>✕ Remove</button>
+        </div>
+        ${ITEM_TOP_FIELDS.map(([lbl, key]) => `
+          <div class="field">
             <label>${lbl}</label>
             <input data-item-key="${key}" value="${esc(it[key])}">
           </div>`).join("")}
-        <button class="remove-btn" data-remove-item>✕</button>
+        <div class="item-row-4">
+          ${ITEM_ROW_FIELDS.map(([lbl, key]) => `
+            <div>
+              <label>${lbl}</label>
+              <input data-item-key="${key}" value="${esc(it[key])}">
+            </div>`).join("")}
+          <div>
+            <label>Total (€)</label>
+            <div class="computed-total" data-total-display>${totalStr(it)}</div>
+          </div>
+        </div>
+        ${i < items.length - 1 ? `<div class="item-divider"></div>` : ""}
       </div>`).join("");
 
-    container.querySelectorAll(".item-row").forEach(rowEl => {
-      const idx = parseInt(rowEl.getAttribute("data-idx"), 10);
-      rowEl.querySelectorAll("[data-item-key]").forEach(inputEl => {
+    container.querySelectorAll(".item-block").forEach(blockEl => {
+      const idx = parseInt(blockEl.getAttribute("data-idx"), 10);
+      blockEl.querySelectorAll("[data-item-key]").forEach(inputEl => {
         inputEl.addEventListener("input", () => {
           items[idx][inputEl.getAttribute("data-item-key")] = inputEl.value;
+          blockEl.querySelector("[data-total-display]").textContent = totalStr(items[idx]);
           renderInvoice();
         });
       });
-      rowEl.querySelector("[data-remove-item]").addEventListener("click", () => {
+      blockEl.querySelector("[data-remove-item]").addEventListener("click", () => {
         items = items.filter((_, j) => j !== idx);
         renderItemsForm();
         renderInvoice();
@@ -647,7 +697,7 @@
   }
 
   document.getElementById("addItemBtn").addEventListener("click", () => {
-    items.push({ product: "", agreement: "", price: "0,00", discount: "0,00", total: "0,00" });
+    items.push({ product: "", agreement: "", price: "0,00", qty: "1", discount: "0,00" });
     renderItemsForm();
     renderInvoice();
   });
@@ -755,7 +805,7 @@ body{padding-top:60px;}
       const method = a.getAttribute("data-method");
       shareModal.style.display = "none";
 
-      const grand = items.reduce((s, it) => s + parseNum(it.total), 0);
+      const grand = items.reduce((s, it) => s + computeTotal(it), 0);
       const grandS = grand.toFixed(2).replace(".", ",");
       const dueDateStr = fmtDate(f.dueDate);
       const subject = `Invoice ${f.invNo} — €${grandS}`;
